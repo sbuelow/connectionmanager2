@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 #
 #   ConnectionManager 3 - Simple GUI app for Gnome 3 that provides a menu
 #   for initiating SSH/Telnet/Custom Apps connections.
@@ -17,6 +17,13 @@
 #   You should have received a copy of the GNU Library General Public
 #   License along with this library; if not, write to the Free Software
 #   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+import os.path
+import shutil
+import json
+
+import re
+import sys
+
 import gi
 
 from gi.repository import GLib
@@ -26,32 +33,53 @@ from gi.repository import GLib
 if hasattr(GLib, "set_prgname"):
     GLib.set_prgname('Connection Manager')
 
-
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, Gio
 
-import os.path
-import shutil
-import json
-
-import re
-import sys
-
 VERSION = '0.8.4'
 
-supportedTerms = ["Gnome Terminal", "Terminator", "Guake", "TMux", "urxvt", "urxvt256c", "LilyTerm", "Mate Terminal", "XFCE Terminal", "Terminix"]
-supportedTermsCmd = ["gnome-terminal", "terminator", "guake", "tmux", "urxvt", "urxvt256c", "lilyterm", "mate-terminal", "xfce4-terminal", "terminix"]
-supportedTermsSite = ["http://library.gnome.org/users/gnome-terminal/stable/",
-                      "http://www.tenshu.net/p/terminator.html",
-                      "http://guake.org/",
-                      "http://tmux.sourceforge.net/",
-                      "http://software.schmorp.de/pkg/rxvt-unicode.html",
-                      "http://software.schmorp.de/pkg/rxvt-unicode.html",
-                      "http://lilyterm.luna.com.tw/index.html",
-                      "http://www.mate-desktop.org",
-                      "http://www.xfce.org/",
-                      "https://github.com/gnunn1/terminix"
-                      ]
+supportedTerms = [
+    "Gnome Terminal",
+    "Terminator",
+    "Guake",
+    "TMux",
+    "urxvt",
+    "urxvt256c",
+    "LilyTerm",
+    "Mate Terminal",
+    "XFCE Terminal",
+    "Terminix",
+    "Ptyxis",
+    "Ghostty",
+]
+supportedTermsCmd = [
+    "gnome-terminal",
+    "terminator",
+    "guake",
+    "tmux",
+    "urxvt",
+    "urxvt256c",
+    "lilyterm",
+    "mate-terminal",
+    "xfce4-terminal",
+    "terminix",
+    "ptyxis",
+    "ghostty",
+]
+supportedTermsSite = [
+    "http://library.gnome.org/users/gnome-terminal/stable/",
+    "http://www.tenshu.net/p/terminator.html",
+    "http://guake.org/",
+    "http://tmux.sourceforge.net/",
+    "http://software.schmorp.de/pkg/rxvt-unicode.html",
+    "http://software.schmorp.de/pkg/rxvt-unicode.html",
+    "http://lilyterm.luna.com.tw/index.html",
+    "http://www.mate-desktop.org",
+    "http://www.xfce.org/",
+    "https://github.com/gnunn1/terminix",
+    "https://man.archlinux.org/man/ptyxis.1.en",
+    "https://ghostty.org/docs",
+]
 
 
 # TreeStore object:
@@ -81,10 +109,10 @@ class ConfIO:
         if 'Global' in dct:
             for setting in dct['Global']:
 
-                if (type(dct['Global'][setting]) == bool):
+                if (isinstance(dct['Global'][setting], bool)):
                     GlobalSettings[setting] = dct['Global'][setting]
 
-                if (type(dct['Global'][setting]) == int):
+                if (isinstance(dct['Global'][setting], int)):
                     GlobalSettings[setting] = dct['Global'][setting]
 
         if 'Root' in dct:
@@ -93,37 +121,72 @@ class ConfIO:
         for child in dct:
             child = child[0]
 
-            if child['Type'] == '__item__' or \
-                 child['Type'] == '__app__' or \
-                 child['Type'] == '__sep__':
-                treestore.append(parent, [child['Type'], child['Name'],
-                            child['Host'], child['Profile'], child['Protocol']])
+            if (
+                child["Type"] == "__item__"
+                or child["Type"] == "__app__"
+                or child["Type"] == "__sep__"
+            ):
+                treestore.append(
+                    parent,
+                    [
+                        child["Type"],
+                        child["Name"],
+                        child["Host"],
+                        child["Profile"],
+                        child["Protocol"],
+                    ],
+                )
 
             if child['Type'] == '__folder__':
                 parent_prec = parent
-                parent = treestore.append(parent, ['__folder__',
-                            child['Name'], "", "", ""])
-                self.custom_decode(child['Children'], parent)
+                parent = treestore.append(
+                    parent, ["__folder__", child["Name"], "", "", ""]
+                )
+                self.custom_decode(child["Children"], parent)
                 parent = parent_prec
 
         return treestore
 
     def get_item(self, t, iter):
-        return '[{"Type":'+json.dumps(t.get_value(iter, 0))+','+ \
-        '"Name":'+json.dumps(t.get_value(iter, 1))+','+ \
-        '"Host":'+json.dumps(t.get_value(iter, 2))+','+ \
-        '"Profile":'+json.dumps(t.get_value(iter, 3))+','+ \
-        '"Protocol":'+json.dumps(t.get_value(iter, 4))+','+ \
-        '"Children":[]' \
-        '}]'
+        return (
+            '[{"Type":'
+            + json.dumps(t.get_value(iter, 0))
+            + ","
+            + '"Name":'
+            + json.dumps(t.get_value(iter, 1))
+            + ","
+            + '"Host":'
+            + json.dumps(t.get_value(iter, 2))
+            + ","
+            + '"Profile":'
+            + json.dumps(t.get_value(iter, 3))
+            + ","
+            + '"Protocol":'
+            + json.dumps(t.get_value(iter, 4))
+            + ","
+            + '"Children":[]'
+            "}]"
+        )
 
     def get_folder(self, t, iter):
-        return '"Type":'+json.dumps(t.get_value(iter, 0))+','+ \
-        '"Name":'+json.dumps(t.get_value(iter, 1))+','+ \
-        '"Host":'+json.dumps(t.get_value(iter, 2))+','+ \
-        '"Profile":'+json.dumps(t.get_value(iter, 3))+','+ \
-        '"Protocol":'+json.dumps(t.get_value(iter, 4))+','+ \
-        '"Children":'
+        return (
+            '"Type":'
+            + json.dumps(t.get_value(iter, 0))
+            + ","
+            + '"Name":'
+            + json.dumps(t.get_value(iter, 1))
+            + ","
+            + '"Host":'
+            + json.dumps(t.get_value(iter, 2))
+            + ","
+            + '"Profile":'
+            + json.dumps(t.get_value(iter, 3))
+            + ","
+            + '"Protocol":'
+            + json.dumps(t.get_value(iter, 4))
+            + ","
+            + '"Children":'
+        )
 
     def is_folder(self, treestore, iter):
         if treestore.get_value(iter, 0) == '__folder__':
@@ -160,14 +223,15 @@ class ConfIO:
     # Read configuration
     def read(self):
         configuration = ""
-        if (os.path.exists(self.configuration_file) and \
-            os.path.isfile(self.configuration_file)):
+        if os.path.exists(self.configuration_file) and os.path.isfile(
+            self.configuration_file
+        ):
 
             with open(self.configuration_file, "r") as in_file:
                 configuration = self.custom_decode(json.load(in_file))
 
         else:
-            print ("Configuration file not exists")
+            print("Configuration file not exists")
             configuration = self.custom_decode(json.loads('{"Root": []}'))
 
         return configuration
@@ -178,12 +242,12 @@ class ConfIO:
 
         self.json_output = ''
         self.custom_encode(treestore1, Root)
-        self.json_output = '{"Root": ['+self.json_output+'], \
+        self.json_output = '{"Root": [' + self.json_output + '], \
             "Global": { \
-                "menu_open_tabs": '+ json.dumps((GlobalSettings['menu_open_tabs'])) + ', \
-                "menu_open_windows": ' + json.dumps((GlobalSettings['menu_open_windows'])) + ', \
-                "terminal": ' + json.dumps((GlobalSettings['terminal'])) + '} \
-        }'
+                "menu_open_tabs": ' + json.dumps((GlobalSettings["menu_open_tabs"])) + ', \
+                "menu_open_windows": ' + json.dumps((GlobalSettings["menu_open_windows"])) + ', \
+                "terminal": ' + json.dumps((GlobalSettings["terminal"])) + "} \
+        }"
 
         with open(self.configuration_file, "w") as out_file:
             json.dump(json.loads(self.json_output), out_file, indent=2)
@@ -205,6 +269,7 @@ class ConnectionManager(Gtk.Window):
     # Check if a program exists
     def checkProgram(self, program):
         import os
+
         def is_exe(fpath):
             return os.path.isfile(fpath) and os.access(fpath, os.X_OK)
 
@@ -220,7 +285,6 @@ class ConnectionManager(Gtk.Window):
 
         return False
 
-
     def checkValidity(self):
         model, iter = self.tv.get_selection().get_selected()
 
@@ -230,8 +294,13 @@ class ConnectionManager(Gtk.Window):
         treestore.foreach(self.fixTree, '')
 
         if self.bad_path:
-            dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.ERROR,
-                Gtk.ButtonsType.OK, "Configuration Error! ")
+            dialog = Gtk.MessageDialog(
+                self,
+                0,
+                Gtk.MessageType.ERROR,
+                Gtk.ButtonsType.OK,
+                "Configuration Error! ",
+            )
             dialog.format_secondary_text("The destination is not a folder. \
 This involves loss of information, it is recommended to revert it.")
             dialog.show_all()
@@ -243,7 +312,7 @@ This involves loss of information, it is recommended to revert it.")
     def drag_drop_cb(self, treeview, dragcontext, x, y, time):
         GLib.timeout_add(50, self.checkValidity)
 
-    ## ------------------------------------------------------
+    # ------------------------------------------------------
 
     def __init__(self):
         global GlobalSettings
@@ -253,10 +322,10 @@ This involves loss of information, it is recommended to revert it.")
         # Icon
         try:
             self.set_icon_from_file(sys.argv[1] + "/emblem-cm-symbolic.svg")
-        except:
+        except Exception:
             try:
                 self.set_icon_from_file("emblem-cm-symbolic.svg")
-            except:
+            except Exception:
                 pass
 
         self.set_default_size(450, 400)
@@ -381,11 +450,15 @@ This involves loss of information, it is recommended to revert it.")
         options.pack_start(labelTerm, False, False, 10)
         options.pack_start(terms_combo, False, False, 0)
         options.pack_end(self.terminal_site, False, False, 10)
-        
 
         # About Label
         about = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        label_about = Gtk.Label('<span size="30000">ConnectionManager 3</span>\n<span>Version: '+VERSION+'\n\nSimple GUI app for Gnome 3 that provides\n a menu for initiating SSH/Telnet/Custom Apps connections.\n\nCopyright 2012-2014 Stefano Ciancio</span>')
+        label_about = Gtk.Label(
+            '<span size="30000">ConnectionManager 3</span>\n<span>Version: '
+            + VERSION
+            + "\n\nSimple GUI app for Gnome 3 that provides\n a menu for initiating SSH/Telnet/Custom Apps connections."
+            + "\n\nCopyright 2012-2014 Stefano Ciancio</span>"
+        )
         label_about.set_justify(2)
         label_about.set_use_markup(True)
         button_about = Gtk.LinkButton("https://github.com/sciancio/connectionmanager2", "Visit GitHub Project Homepage")
@@ -436,8 +509,8 @@ This involves loss of information, it is recommended to revert it.")
                         self.treestore.insert_after(current_iter, None, row)
                         self.conf_modified()
                 if newrow[0] == '__sep__':
-                        self.treestore.insert_after(current_iter, None, newrow)
-                        self.conf_modified()
+                    self.treestore.insert_after(current_iter, None, newrow)
+                    self.conf_modified()
 
             if self.is_item(current_iter) or self.is_app(current_iter) or self.is_sep(current_iter):
                 if newrow[0] == '__folder__' or newrow[0] == '__item__' or newrow[0] == '__app__':
@@ -450,8 +523,13 @@ This involves loss of information, it is recommended to revert it.")
                     self.conf_modified()
 
         else:
-            dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.ERROR,
-                    Gtk.ButtonsType.OK, "Please, select an element")
+            dialog = Gtk.MessageDialog(
+                self,
+                0,
+                Gtk.MessageType.ERROR,
+                Gtk.ButtonsType.OK,
+                "Please, select an element",
+            )
             dialog.show_all()
             response = dialog.run()
             if response == Gtk.ResponseType.OK:
@@ -467,7 +545,7 @@ This involves loss of information, it is recommended to revert it.")
     def on_combo_option_toggled(self, combo, name):
         global GlobalSettings
         GlobalSettings[name] = combo.get_active()
-        
+
         self.terminal_site.set_uri(supportedTermsSite[GlobalSettings['terminal']])
         self.conf_modified()
 
@@ -500,8 +578,13 @@ This involves loss of information, it is recommended to revert it.")
                 return
 
             if self.is_folder(current_iter):
-                dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.WARNING,
-                Gtk.ButtonsType.YES_NO, "Are you sure remove folder?")
+                dialog = Gtk.MessageDialog(
+                    self,
+                    0,
+                    Gtk.MessageType.WARNING,
+                    Gtk.ButtonsType.YES_NO,
+                    "Are you sure remove folder?",
+                )
 
                 response = dialog.run()
                 if response == Gtk.ResponseType.YES:
@@ -515,8 +598,13 @@ This involves loss of information, it is recommended to revert it.")
                 self.conf_modified()
 
         else:
-            dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.ERROR,
-                    Gtk.ButtonsType.OK, "Please, select an element")
+            dialog = Gtk.MessageDialog(
+                self,
+                0,
+                Gtk.MessageType.ERROR,
+                Gtk.ButtonsType.OK,
+                "Please, select an element",
+            )
             dialog.show_all()
             response = dialog.run()
             if response == Gtk.ResponseType.OK:
@@ -535,8 +623,13 @@ This involves loss of information, it is recommended to revert it.")
             self.__addElement(clonedRow)
 
         else:
-            dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.ERROR,
-                    Gtk.ButtonsType.OK, "Please, select an Host/App")
+            dialog = Gtk.MessageDialog(
+                self,
+                0,
+                Gtk.MessageType.ERROR,
+                Gtk.ButtonsType.OK,
+                "Please, select an Host/App",
+            )
             dialog.show_all()
             response = dialog.run()
             if response == Gtk.ResponseType.OK:
@@ -564,15 +657,20 @@ This involves loss of information, it is recommended to revert it.")
                     import_iter = iter
 
                 iter = model.iter_next(iter)
-                
+
         else:
             import_found = False
 
         if (import_found):
 
             # User dialog
-            dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.ERROR,
-                    Gtk.ButtonsType.YES_NO, "Imported folder content will be overwritten \nfrom a new ssh config import.\n\nConfirm?")
+            dialog = Gtk.MessageDialog(
+                self,
+                0,
+                Gtk.MessageType.ERROR,
+                Gtk.ButtonsType.YES_NO,
+                "Imported folder content will be overwritten \nfrom a new ssh config import.\n\nConfirm?",
+            )
             dialog.show_all()
             response = dialog.run()
             if response == Gtk.ResponseType.YES:
@@ -611,8 +709,9 @@ This involves loss of information, it is recommended to revert it.")
         def a_host(line):
             return get_value(line, 'Host') != ''
 
-        import_iter = treestore.append(Root, ['__folder__',
-                    imported_from_SSH_config_folder, "", "", ""])
+        import_iter = treestore.append(
+            Root, ["__folder__", imported_from_SSH_config_folder, "", "", ""]
+        )
 
         with open(SSH_CONFIG_FILE) as f:
             lines = [line.strip() for line in f]
@@ -623,9 +722,11 @@ This involves loss of information, it is recommended to revert it.")
         for line in non_hosts_removed:
             importedHosts = line.split(None)[1:]
             for importedHost in importedHosts:
-                if importedHost != '*':
-                    treestore.append(import_iter, ['__item__',
-                        importedHost, importedHost, 'Unnamed', 'ssh'])
+                if importedHost != "*":
+                    treestore.append(
+                        import_iter,
+                        ["__item__", importedHost, importedHost, "Unnamed", "ssh"],
+                    )
 
     def is_folder(self, iter):
         if self.treestore.get_value(iter, 0) == '__folder__':
@@ -653,9 +754,12 @@ This involves loss of information, it is recommended to revert it.")
 
     def item_dialog(self, row):
 
-        dialog = Gtk.Dialog("Connection Details", self, 0,
-        ("_Cancel", Gtk.ResponseType.CANCEL,
-        "_OK", Gtk.ResponseType.OK))
+        dialog = Gtk.Dialog(
+            "Connection Details",
+            self,
+            0,
+            ("_Cancel", Gtk.ResponseType.CANCEL, "_OK", Gtk.ResponseType.OK),
+        )
 
         dialog.set_default_size(150, 100)
         dialog.set_modal(True)
@@ -673,15 +777,17 @@ This involves loss of information, it is recommended to revert it.")
 
         # Profile Combo ----------------------------
         label3 = Gtk.Label("Profile")
-        
+
         entry3 = Gtk.ComboBoxText()
-        
+
         if "org.gnome.Terminal.ProfilesList" in Gio.Settings.list_schemas():
             profilesList = Gio.Settings.new("org.gnome.Terminal.ProfilesList").get_value("list")
 
             for index, item in enumerate(profilesList):
-                profile = Gio.Settings.new_with_path("org.gnome.Terminal.Legacy.Profile",
-                                                     "/org/gnome/terminal/legacy/profiles:/:"+item+"/")
+                profile = Gio.Settings.new_with_path(
+                    "org.gnome.Terminal.Legacy.Profile",
+                    "/org/gnome/terminal/legacy/profiles:/:" + item + "/",
+                )
                 profileName = profile.get_string("visible-name")
 
                 entry3.append_text(profileName)
@@ -763,36 +869,65 @@ This involves loss of information, it is recommended to revert it.")
                         dialog.destroy()
                         return True, newrow
                     else:
-                        edialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.ERROR,
-                            Gtk.ButtonsType.OK, "You must enter a title")
+                        edialog = Gtk.MessageDialog(
+                            self,
+                            0,
+                            Gtk.MessageType.ERROR,
+                            Gtk.ButtonsType.OK,
+                            "You must enter a title",
+                        )
                         edialog.show_all()
                         eresponse = edialog.run()
                         if eresponse == Gtk.ResponseType.OK:
                             edialog.destroy()
 
                 if row[0] == '__item__':
-                    newrow = [row[0], entry1.get_text(), entry2.get_text(),
-                        entry3.get_active_text(), entry4.get_active_text()]
-                    if entry1.get_text() != '' and entry2.get_text() != '' and entry3.get_active_text() != None:
+                    newrow = [
+                        row[0],
+                        entry1.get_text(),
+                        entry2.get_text(),
+                        entry3.get_active_text(),
+                        entry4.get_active_text(),
+                    ]
+                    if (
+                        entry1.get_text() != ""
+                        and entry2.get_text() != ""
+                        and entry3.get_active_text() is not None
+                    ):
                         dialog.destroy()
                         return True, newrow
                     else:
-                        edialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.ERROR,
-                            Gtk.ButtonsType.OK, "You must enter a title/host/profile")
+                        edialog = Gtk.MessageDialog(
+                            self,
+                            0,
+                            Gtk.MessageType.ERROR,
+                            Gtk.ButtonsType.OK,
+                            "You must enter a title/host/profile",
+                        )
                         edialog.show_all()
                         eresponse = edialog.run()
                         if eresponse == Gtk.ResponseType.OK:
                             edialog.destroy()
 
                 if row[0] == '__app__':
-                    newrow = [row[0], entry1.get_text(), entry5.get_text(),
-                        row[3], str(check7.get_active())]
-                    if entry1.get_text() != '' and entry5.get_text() != '':
+                    newrow = [
+                        row[0],
+                        entry1.get_text(),
+                        entry5.get_text(),
+                        row[3],
+                        str(check7.get_active()),
+                    ]
+                    if entry1.get_text() != "" and entry5.get_text() != "":
                         dialog.destroy()
                         return True, newrow
                     else:
-                        edialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.ERROR,
-                            Gtk.ButtonsType.OK, "You must enter a title/command")
+                        edialog = Gtk.MessageDialog(
+                            self,
+                            0,
+                            Gtk.MessageType.ERROR,
+                            Gtk.ButtonsType.OK,
+                            "You must enter a title/command",
+                        )
                         edialog.show_all()
                         eresponse = edialog.run()
                         if eresponse == Gtk.ResponseType.OK:
@@ -818,11 +953,13 @@ This involves loss of information, it is recommended to revert it.")
             if model.get_value(current_iter, 0) == '__sep__':
                 return
 
-            currentrow = [(model.get_value(current_iter, 0)),
+            currentrow = [
+                (model.get_value(current_iter, 0)),
                 (model.get_value(current_iter, 1)),
                 (model.get_value(current_iter, 2)),
                 (model.get_value(current_iter, 3)),
-                (model.get_value(current_iter, 4))]
+                (model.get_value(current_iter, 4)),
+            ]
 
             response, newrow = self.item_dialog(currentrow)
 
@@ -836,10 +973,12 @@ This involves loss of information, it is recommended to revert it.")
             return True
 
     def on_choose_file(self, _widget, entry):
-        dialog = Gtk.FileChooserDialog("Please choose a file", self,
+        dialog = Gtk.FileChooserDialog(
+            "Please choose a file",
+            self,
             Gtk.FileChooserAction.OPEN,
-            ("_Cancel", Gtk.ResponseType.CANCEL,
-            "_Open", Gtk.ResponseType.OK))
+            ("_Cancel", Gtk.ResponseType.CANCEL, "_Open", Gtk.ResponseType.OK),
+        )
 
         response = dialog.run()
         if response == Gtk.ResponseType.OK:

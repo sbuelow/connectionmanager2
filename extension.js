@@ -70,7 +70,7 @@ class ConnectionManager extends PanelMenu.Button {
         let CMPrefs = this.CM.metadata;
 
         this._configFile = GLib.build_filenamev([GLib.get_home_dir(), CMPrefs['sw_config']]);
-        this._prefFile = GLib.build_filenamev([extensionPath, CMPrefs['sw_bin']]) + " " + extensionPath;
+        this._prefScript = GLib.build_filenamev([extensionPath, CMPrefs['sw_bin']]);
 
         this._readConf();
     }
@@ -118,7 +118,12 @@ class ConnectionManager extends PanelMenu.Button {
 
         let menuPref = new PopupMenu.PopupMenuItem("Connection Manager Settings");
         menuPref.connect('activate', () => {
-            Util.trySpawnCommandLine('python ' + this._prefFile);
+            try {
+                Util.spawn(['python3', this._prefScript, extensionPath]);
+            } catch (err) {
+                Main.notifyError(_('Connection Manager'),
+                    `${_('Could not open preferences')}: ${err.message}`);
+            }
         });
         this.menu.addMenuItem(menuPref, this.menu.length+1);
     }

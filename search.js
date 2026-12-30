@@ -31,6 +31,8 @@ const Me = Extension.lookupByURL(import.meta.url);
 
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 
+import {getDesktopFile} from './terminals.js';
+
 // SSH / Apps Search Provider
 export class SearchProvider {
     constructor(extension) {
@@ -80,7 +82,7 @@ export class SearchProvider {
                         app = null;
                         break;
                     case '__item__':
-                        app = appSys.lookup_app(result.terminal + '.desktop');
+                        app = appSys.lookup_app(getDesktopFile(result.terminal));
                         break;
                 }
 
@@ -199,7 +201,7 @@ export class SshSearchProvider {
                     app = null;
                     break;
                 case '__item__':
-                    app = appSys.lookup_app(result.terminal + '.desktop');
+                    app = appSys.lookup_app(getDesktopFile(result.terminal));
                     break;
             }
 

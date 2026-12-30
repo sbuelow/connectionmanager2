@@ -4,11 +4,16 @@
   "name": "Connection Manager", 
   "original-authors": "Stefano Ciancio", 
   "shell-version": [
-    "50.1"
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
   ], 
   "sw_bin": "connmgr.py", 
   "sw_config": ".connmgr", 
   "url": "https://github.com/sciancio/connectionmanager2", 
   "uuid": "connectionmanager2@ciancio.net", 
-  "version": 8
+  "version": 9
 }

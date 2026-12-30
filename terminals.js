@@ -17,9 +17,19 @@
 //   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 // Supported terminals. This terminal list must match as in connmgr.py
-const TERMINALS = new Array(
+export const TERMINALS = new Array(
     "gnome-terminal", "terminator", "guake", "tmux",
-    "urxvt", "urxvt256c", "lilyterm", "mate-terminal", "xfce4-terminal", "terminix");
+    "urxvt", "urxvt256c", "lilyterm", "mate-terminal", "xfce4-terminal", "terminix",
+    "ptyxis", "ghostty");
+
+// Map terminal commands to their .desktop app IDs when they differ
+const DESKTOP_IDS = {
+    "ghostty": "com.mitchellh.ghostty.desktop",
+};
+
+export function getDesktopFile(terminal) {
+    return DESKTOP_IDS[terminal] || (terminal + '.desktop');
+}
 
 
 // ******************************************************
@@ -50,7 +60,19 @@ export function TerminalCommand(terminal) {
             this.resClass = new LilyTermCommand(terminal);
             break;
         case 7:
+            this.resClass = new MateTerminalCommand(terminal);
+            break;
+        case 8:
+            this.resClass = new XFCE4TerminalCommand(terminal);
+            break;
+        case 9:
             this.resClass = new TerminixCommand(terminal);
+            break;
+        case 10:
+            this.resClass = new PtyxisCommand(terminal);
+            break;
+        case 11:
+            this.resClass = new GhosttyCommand(terminal);
             break;
         default:
             this.resClass = new GnomeTerminalCommand(terminal);
@@ -453,4 +475,181 @@ TerminixCommand.prototype = {
         return this.command;
     },
 
+}
+
+
+// ******************************************************
+// Mate Terminal class derived from GnomeTerminalCommand
+// CLI is identical to gnome-terminal
+// ******************************************************
+function MateTerminalCommand(terminal) {
+    this._init(terminal);
+}
+
+MateTerminalCommand.prototype = {
+    __proto__: GnomeTerminalCommand.prototype
+}
+
+
+// ******************************************************
+// XFCE4 Terminal class derived from base class
+// ******************************************************
+function XFCE4TerminalCommand(terminal) {
+    this._init(terminal);
+}
+
+XFCE4TerminalCommand.prototype = {
+    __proto__: TerminalCommand.prototype,
+
+    createCmd: function () {
+
+        if (this.child.Type == '__item__') {
+            this._setParams();
+
+            this.command += this.cmdTerm;
+
+            if (this.sshparams && this.sshparams.length > 0) {
+                this.command = this.sshparams + ' ' + this.command;
+            }
+
+            this.command += ' --window --title=' + JSON.stringify(this.child.Name);
+            this.command += ' -e ' + JSON.stringify("sh -c " + JSON.stringify(this.child.Protocol + " " + this.sshparams_noenv));
+
+            this.command = 'sh -c ' + JSON.stringify(this.command);
+        }
+
+        if (this.child.Type == '__app__') {
+            if (this.child.Protocol == 'True') {
+                this.command += this.cmdTerm + ' --window --title=' + JSON.stringify(this.child.Name) + ' -e ';
+                this.command += JSON.stringify(this.child.Host);
+            } else {
+                this.command += this.child.Host;
+            }
+        }
+
+        return this.command;
+    },
+
+    createTabCmd: function () {
+
+        if (this.child.Type == '__item__') {
+            this._setParams();
+
+            this.command += ' --tab --title=' + JSON.stringify(this.child.Name);
+            this.command += ' -e ' + JSON.stringify("sh -c " + JSON.stringify(this.child.Protocol + " " + this.sshparams_noenv));
+        }
+
+        if (this.child.Type == '__app__') {
+            this.command += ' --tab --title=' + JSON.stringify(this.child.Name) + ' -e ';
+            this.command += JSON.stringify(this.child.Host);
+        }
+
+        return [this.command, this.sshparams];
+    }
+}
+
+
+// ******************************************************
+// Ptyxis class derived from base class
+// ******************************************************
+function PtyxisCommand(terminal) {
+    this._init(terminal);
+}
+
+PtyxisCommand.prototype = {
+    __proto__: TerminalCommand.prototype,
+
+    createCmd: function () {
+
+        if (this.child.Type == '__item__') {
+            this._setParams();
+
+            this.command += this.cmdTerm;
+
+            if (this.sshparams && this.sshparams.length > 0) {
+                this.command = this.sshparams + ' ' + this.command;
+            }
+
+            this.command += ' --title=' + JSON.stringify(this.child.Name);
+            this.command += ' -x ' + JSON.stringify("sh -c " + JSON.stringify(this.child.Protocol + " " + this.sshparams_noenv));
+
+            this.command = 'sh -c ' + JSON.stringify(this.command);
+        }
+
+        if (this.child.Type == '__app__') {
+            if (this.child.Protocol == 'True') {
+                this.command += this.cmdTerm + ' --title=' + JSON.stringify(this.child.Name) + ' -x ';
+                this.command += JSON.stringify(this.child.Host);
+            } else {
+                this.command += this.child.Host;
+            }
+        }
+
+        return this.command;
+    },
+
+    createTabCmd: function () {
+
+        if (this.child.Type == '__item__') {
+            this._setParams();
+
+            this.command += ' ';
+
+            if (this.child.Profile && this.child.Profile.length > 0) {
+                this.command += ' --tab-with-profile=' + JSON.stringify(this.child.Profile);
+            }
+
+            this.command += ' --tab --title=' + JSON.stringify(this.child.Name);
+            this.command += ' -x ' + JSON.stringify("sh -c " + JSON.stringify(this.child.Protocol + " " + this.sshparams_noenv));
+        }
+
+        if (this.child.Type == '__app__') {
+            this.command += ' --tab --title=' + JSON.stringify(this.child.Name) + ' -x ';
+            this.command += JSON.stringify(this.child.Host);
+        }
+
+        return [this.command, this.sshparams];
+    }
+}
+
+
+// ******************************************************
+// Ghostty class derived from base class
+// No tabs support from command line
+// ******************************************************
+function GhosttyCommand(terminal) {
+    this._init(terminal);
+}
+
+GhosttyCommand.prototype = {
+    __proto__: TerminalCommand.prototype,
+
+    createCmd: function () {
+
+        if (this.child.Type == '__item__') {
+            this._setParams();
+
+            this.command += this.cmdTerm;
+
+            if (this.sshparams && this.sshparams.length > 0) {
+                this.command = this.sshparams + ' ' + this.command;
+            }
+
+            this.command += ' --title=' + JSON.stringify(this.child.Name);
+            this.command += ' -e sh -c ' + JSON.stringify(this.child.Protocol + " " + this.sshparams_noenv);
+
+            this.command = 'sh -c ' + JSON.stringify(this.command);
+        }
+
+        if (this.child.Type == '__app__') {
+            if (this.child.Protocol == 'True') {
+                this.command += this.cmdTerm + ' --title=' + JSON.stringify(this.child.Name) + ' -e sh -c ';
+                this.command += JSON.stringify(this.child.Host);
+            } else {
+                this.command += this.child.Host;
+            }
+        }
+
+        return this.command;
+    }
 }
